@@ -38,6 +38,8 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/
 // Zeichen zum Auf- und Zuklappen: zugeklappt ein mittelgroßes Dreieck nach unten (wie bei einem Drop-down), aufgeklappt ein Minus
 const PFEIL_ZU = '⏷'
 const PFEIL_AUF = '−'
+// So viele Projekte nennt das Band einzeln
+const BAND_MAX = 3
 // Dünne Trennlinie zwischen zwei Punkten: 1 Pixel hoch, dehnt sich auf die Breite der Seitenleiste
 const LINIE = '<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1" viewBox="0 0 2000 1" preserveAspectRatio="none"><rect width="2000" height="1" fill="#3A3A3C"/></svg>'
 // Kennung eines Punkts: wie ein slug, damit sie gefahrlos in Link-Adressen und Tasten-Schlüsseln stehen kann
@@ -56,7 +58,6 @@ const ERLEDIGT_TAGE = 14
 const ALT_TAGE = 30
 
 const listen = atom({ plugin: 'openpoints', key: 'listen' } as const, [])
-const zu = atom({ plugin: 'openpoints', key: 'zu' } as const, [])
 const meldung = atom({ plugin: 'openpoints', key: 'meldung' } as const, '')
 // Ob die Seitenleiste gerade offen ist: das Band zeigt dann „Einklappen“ statt „Öffnen“
 const offen = atom({ plugin: 'openpoints', key: 'offen' } as const, false)
@@ -628,6 +629,9 @@ export const register: Register = (on, options) => {
     // wie der eingeklappte Streifen der Nutzungsleiste.
     // Gibt die App den Klick nicht weiter, öffnet der Link das Listen-Repo im Browser.
     const ziel = DATEN.replace(/\.git$/, '')
+    // Bis drei Projekte einzeln; darüber nur die Summe, damit das Band einzeilig bleibt
+    const summe = teile.reduce((n, x) => n + x.n, 0)
+    const bandText = teile.length <= BAND_MAX ? teile.map(x => `${x.projekt} ${x.n}`).join(' · ') : `${summe} in ${teile.length} Projekten`
     const knopf =
       e.surface === 'terminal' || !LINK_BASIS.test(ziel) ? (
         <Button key="band-oeffnen" onPress={oeffnen}>
@@ -639,11 +643,15 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         <Box key="band-zeile" flexDirection="row" alignItems="center" justifyContent="space-between" gap={1} backgroundColor="#3A3A3C" paddingX={1}>
-          <Text dimColor>
-            Offene Punkte: {teile.map(x => `${x.projekt} ${x.n}`).join(' · ')}
-          </Text>
-          {/* Öffnen/Einklappen ganz rechts */}
-          {knopf}
+          <Box key="band-text" flexShrink={1}>
+            <Text dimColor wrap="truncate-end">
+              Offene Punkte: {bandText}
+            </Text>
+          </Box>
+          {/* Öffnen/Einklappen ganz rechts; feste Breite, damit das Wort nie umbricht */}
+          <Box key="band-knopf" flexShrink={0}>
+            {knopf}
+          </Box>
         </Box>
         {below}
       </Box>
@@ -656,7 +664,6 @@ export const register: Register = (on, options) => {
     // Das Terminal kann keine Grafik: dort keine Trennlinien
     const Svg = e.surface !== 'terminal' && 'Svg' in elemente ? elemente.Svg : undefined
     const alle = await read($, listen)
-    const zugeklappt = await read($, zu)
     const offeneBereiche = await read($, auf)
     const hinweis = await read($, meldung)
     const zeit = await read($, stand)
@@ -736,10 +743,11 @@ export const register: Register = (on, options) => {
         {alle.map(l => {
           const offenePunkte = l.punkte.filter(p => !p.isDone && p.veraltet === undefined)
           if (offenePunkte.length === 0) return null
-          const istZu = zugeklappt.includes(l.slug)
+          // Projekte sind beim Öffnen der Seitenleiste eingeklappt
+          const istZu = !offeneBereiche.includes(`liste:${l.slug}`)
           return (
             <Box key={`liste-${l.slug}`} flexDirection="column" gap={1}>
-              {kopf(`fold-${l.slug}`, l.projekt, offenePunkte.length, istZu, () => void update($, zu, z => (istZu ? z.filter(s => s !== l.slug) : [...z, l.slug])), true)}
+              {kopf(`fold-${l.slug}`, l.projekt, offenePunkte.length, istZu, umschalten(`liste:${l.slug}`, !istZu), true)}
               {!istZu && offenePunkte.map((p, nr) => {
                 const chatId = p.chat !== undefined ? CHAT.exec(p.chat)?.[1] : undefined
                 const chatUrl = chatId !== undefined ? `https://claude.ai/chat/${chatId}` : undefined

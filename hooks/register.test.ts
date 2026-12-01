@@ -213,10 +213,13 @@ async function klick(ui: { find: (q: never) => Promise<unknown>; press: (t: neve
 
 // Alle Punkte aufklappen (zugeklappt zeigen sie nur den Titel)
 async function alleAuf(ui: { findAll: (q: never) => Promise<unknown[]>; find: (q: never) => Promise<unknown>; press: (t: never) => Promise<unknown> }) {
-  for (const typ of ['Markdown', 'Button']) {
-    for (const el of await ui.findAll({ type: typ } as never)) {
-      const key = (el as { key?: string }).key ?? ''
-      if (key.startsWith('pt-')) await klick(ui, key)
+  // erst die Projekte (beim Öffnen eingeklappt), dann die Punkte
+  for (const anfang of ['fold-', 'pt-']) {
+    for (const typ of ['Markdown', 'Button']) {
+      for (const el of await ui.findAll({ type: typ } as never)) {
+        const key = (el as { key?: string }).key ?? ''
+        if (key.startsWith(anfang)) await klick(ui, key)
+      }
     }
   }
 }
@@ -519,6 +522,7 @@ test('Punkt zugeklappt: nur Titel und Pfeil rechts; aufgeklappt Kontext und Link
   attrappe(on, { punkte: [{ id: 'a', text: 'Commits hochladen?', kontext: 'Vier Commits liegen nur lokal. Entscheiden, ob sie zu GitHub sollen.', isDone: false }] })
   await $.tool.call({ tool: SETZEN, slug: 'web', projekt: 'Web', punkte: [{ id: 'a', text: 'Commits hochladen?' }] } as never)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' } as never)
+  await klick(ui, 'fold-web-link')
   expect(await ui.find({ type: 'Text', text: 'Commits hochladen?' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Vier Commits/ })).toBeUndefined()
   expect(await finde(ui, 'done-web-a')).toBeUndefined()
@@ -632,9 +636,32 @@ test('zwischen zwei Punkten steht eine dünne Trennlinie, im Terminal keine', as
   attrappe(on, { punkte: [{ id: 'a', text: 'Eins', isDone: false }, { id: 'b', text: 'Zwei', isDone: false }, { id: 'c', text: 'Drei', isDone: false }] })
   await $.tool.call({ tool: SETZEN, slug: 'web', projekt: 'Web', punkte: [{ id: 'a', text: 'Eins' }, { id: 'b', text: 'Zwei' }, { id: 'c', text: 'Drei' }] } as never)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' } as never)
+  await klick(ui, 'fold-web-link')
   expect((await ui.findAll({ type: 'Svg' } as never)).length).toBe(2)
   expect(JSON.stringify(await ui.findAll({ type: 'Box' } as never))).not.toContain('#262628')
   await ui.unmount()
   const term = await $.ui.mount({ ...PANE, surface: 'terminal' } as never)
+  if ((await term.find({ type: 'Text', text: 'Zwei' })) === undefined) await klick(term, 'fold-web-link')
   expect(await term.find({ type: 'Text', text: 'Zwei' })).toBeDefined()
+})
+
+test('beim Öffnen sind alle Projekte eingeklappt', async ($, on) => {
+  attrappe(on, { punkte: [{ id: 'a', text: 'Eins', isDone: false }] })
+  await $.tool.call({ tool: SETZEN, slug: 'web', projekt: 'Web', punkte: [{ id: 'a', text: 'Eins' }] } as never)
+  const frisch = await $.ui.mount({ plugin: 'openpoints', component: 'Pane', requestId: 'openpoints', props: { id: 'openpoints', title: 'Offene Punkte' }, surface: 'desktop' } as never)
+  expect(await frisch.find({ type: 'Text', text: 'Eins' })).toBeUndefined()
+  expect(JSON.stringify(await frisch.find({ type: 'Markdown', key: 'fold-web-link' } as never))).toContain('[⏷]')
+  await klick(frisch, 'fold-web-link')
+  expect(await frisch.find({ type: 'Text', text: 'Eins' })).toBeDefined()
+})
+
+test('bei mehr als drei Projekten nennt das Band nur die Summe, einzeilig', async ($, on) => {
+  attrappe(on, { punkte: [{ id: 'a', text: 'Eins', isDone: false }] })
+  for (const [slug, projekt] of [['p1', 'Eins'], ['p2', 'Zwei'], ['p3', 'Drei'], ['p4', 'Vier']] as const) {
+    await $.tool.call({ tool: HINZU, punkte: [{ slug, projekt, text: `Punkt ${projekt}` }] } as never)
+  }
+  const band = await $.ui.mount({ plugin: 'openpoints', surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 10 } } as never)
+  const text = JSON.stringify(await band.findAll({ type: 'Text' } as never))
+  expect(text).toMatch(/Offene Punkte: \d+ in \d+ Projekten/)
+  expect(text).toContain('truncate-end')
 })
