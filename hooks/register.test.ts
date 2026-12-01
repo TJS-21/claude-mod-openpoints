@@ -665,3 +665,14 @@ test('bei mehr als drei Projekten nennt das Band nur die Summe, einzeilig', asyn
   expect(text).toMatch(/Offene Punkte: \d+ in \d+ Projekten/)
   expect(text).toContain('truncate-end')
 })
+
+test('die Seitenleiste hat oben eine eigene Überschrift', async ($, on) => {
+  attrappe(on, { punkte: [{ id: 'a', text: 'Eins', isDone: false }] })
+  await $.tool.call({ tool: SETZEN, slug: 'web', projekt: 'Web', punkte: [{ id: 'a', text: 'Eins' }] } as never)
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface } as never)
+    const texte = (await ui.findAll({ type: 'Text' } as never)).map(t => (t as { text?: string }).text)
+    expect(texte[0]).toBe('Offene Punkte')
+    await ui.unmount()
+  }
+})

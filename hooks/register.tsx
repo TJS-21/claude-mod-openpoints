@@ -732,6 +732,10 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="column" gap={1}>
+        {/* Eigene Überschrift: die Desktop-App beschriftet den Tab nur mit „Plugin“ */}
+        <Box key="titel">
+          <Text size="heading" weight="semibold">{TITLE}</Text>
+        </Box>
         <Box key="oben" flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
           <Text size="caption" dimColor>
             {anzahl} offen{zeit !== '' ? ` · Stand ${zeit}` : ''}
